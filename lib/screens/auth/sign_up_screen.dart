@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants.dart';
 import '../dashboard/dashboard_screen.dart';
 import 'sign_in_screen.dart';
+import '../../services/auth_service.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -11,9 +12,27 @@ class SignUpScreen extends StatefulWidget {
 }
 
 class _SignUpScreenState extends State<SignUpScreen> {
+  // 1. Controllers to read the text typed by the user
+  final TextEditingController _firstNameController = TextEditingController();
+  final TextEditingController _lastNameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
 
-  // Reusing the exact same helper from the Sign In screen for consistency
-  Widget _buildTextField(String label, {bool isPassword = false}) {
+  // 2. Loading state to prevent double-clicking
+  bool _isLoading = false;
+
+  // Clean up controllers when the screen is closed to save memory
+  @override
+  void dispose() {
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  // Helper updated to accept the TextEditingController
+  Widget _buildTextField(String label, TextEditingController controller, {bool isPassword = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -23,6 +42,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ),
         const SizedBox(height: 8),
         TextField(
+          controller: controller, // <-- Controller attached here
           obscureText: isPassword,
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
@@ -92,7 +112,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // Note: Keeping the exact text from your mockup!
                 const Text(
                   'Welcome back ! Please enter your details',
                   style: TextStyle(
@@ -103,14 +122,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                 const SizedBox(height: 48),
 
-                // 3. Input Fields
-                _buildTextField('First Name'),
+                // 3. Input Fields (Passing the controllers)
+                _buildTextField('First Name', _firstNameController),
                 const SizedBox(height: 16),
-                _buildTextField('Last Name'),
+                _buildTextField('Last Name', _lastNameController),
                 const SizedBox(height: 16),
-                _buildTextField('Email'),
+                _buildTextField('Email', _emailController),
                 const SizedBox(height: 16),
-                _buildTextField('Password', isPassword: true),
+                _buildTextField('Password', _passwordController, isPassword: true),
 
                 const SizedBox(height: 32),
 
@@ -119,12 +138,35 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: () {
-                      // TODO: Firebase Auth Sign Up
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(builder: (_) => const DashboardScreen()),
+                    onPressed: _isLoading ? null : () async {
+                      setState(() => _isLoading = true);
+
+                      final authService = AuthService();
+
+                      // Note: Firebase Auth only uses Email & Password by default.
+                      // First and Last name can be saved to Firestore later!
+                      final user = await authService.signUpWithEmail(
+                        _firstNameController.text.trim(),
+                        _lastNameController.text.trim(),
+                        _emailController.text.trim(),
+                        _passwordController.text.trim(),
                       );
+
+                      setState(() => _isLoading = false);
+
+                      if (user != null && context.mounted) {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(builder: (_) => const DashboardScreen()),
+                        );
+                      } else if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Sign Up failed. Please try again or use a different email.'),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
@@ -134,7 +176,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       ),
                       elevation: 0,
                     ),
-                    child: const Text('Sign Up', style: TextStyle(fontSize: 16)),
+                    child: _isLoading
+                        ? const SizedBox(
+                        height: 24,
+                        width: 24,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)
+                    )
+                        : const Text('Sign Up', style: TextStyle(fontSize: 16)),
                   ),
                 ),
 
@@ -159,12 +207,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton.icon(
-                    onPressed: () {
-                      // TODO: Google Auth Sign Up
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(builder: (_) => const DashboardScreen()),
-                      );
+                    onPressed: () async {
+                      final authService = AuthService();
+                      final user = await authService.signInWithGoogle();
+
+                      if (user != null && context.mounted) {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(builder: (_) => const DashboardScreen()),
+                        );
+                      }
                     },
                     icon: Image.asset('assets/images/google.png', height: 20),
                     label: const Text('Sign Up with Google'),

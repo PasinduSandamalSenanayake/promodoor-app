@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "711103367958-3dhf9kbhlrdaisnrfp3rvrfpsg8295hb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.promodoor.live.promodoor",
+            "certificate_hash": "91d2b3cbe7c2b716d8b7dc8ee5ff409aeb896b9b"
+          }
+        },
+        {
           "client_id": "711103367958-k6tok9vucc8inb7nausaiqtbnde4kbn3.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -29,6 +37,13 @@
             {
               "client_id": "711103367958-k6tok9vucc8inb7nausaiqtbnde4kbn3.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "711103367958-e229p8esupbiim10dnnpgjdhovj893sn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.promodoor.live.promodoor"
+              }
             }
           ]
         }
