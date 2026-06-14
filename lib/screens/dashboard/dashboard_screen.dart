@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:percent_indicator/percent_indicator.dart';
+import 'package:audioplayers/audioplayers.dart';
 import '../../core/constants.dart';
 import '../../widgets/settings_dialog.dart';
 import '../welcome/welcome.dart';
@@ -17,7 +18,6 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   // --- Dynamic Settings Variables ---
-  // These replace the hardcoded numbers so the user can change them!
   int focusTime = 21;
   int revisionTime = 4;
   int breakTime = 5;
@@ -34,7 +34,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   bool _isLoadingSettings = true;
 
-  // --- NEW: Fetch settings from Firestore ---
+  // --- Audio Player Instance ---
+  final AudioPlayer _audioPlayer = AudioPlayer();
+
+  // --- Fetch settings from Firestore ---
   Future<void> _fetchSettingsFromFirebase() async {
     final user = FirebaseAuth.instance.currentUser;
 
@@ -46,7 +49,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final settings = doc.data()!['settings'];
 
           setState(() {
-            // Divide by 60 to convert the saved seconds back into minutes
             focusTime = (settings['focus'] ?? 1260) ~/ 60;
             revisionTime = (settings['revision'] ?? 240) ~/ 60;
             breakTime = (settings['break'] ?? 300) ~/ 60;
@@ -60,7 +62,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     }
 
-    // Once data is loaded (or if it failed, using defaults), setup the timer and stop loading
     setState(() {
       timeLeft = getPhaseDetails(currentPhase)['duration'] as int;
       _isLoadingSettings = false;
@@ -71,10 +72,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _fetchSettingsFromFirebase();
-    timeLeft = focusTime * 60; // Initialize with the dynamic focus time
+    timeLeft = focusTime * 60;
   }
 
-  // Defines the colors, titles, and now DYNAMIC times
   Map<String, dynamic> getPhaseDetails(String phase) {
     switch (phase) {
       case 'focus':
@@ -92,9 +92,69 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  // --- Audio Sequence Logic ---
+  Future<void> _playPhaseSounds() async {
+    try {
+      await _audioPlayer.play(AssetSource('sounds/chime.mp3'));
+      await _audioPlayer.onPlayerComplete.first;
+
+      String nextSound = '';
+      if (currentPhase == 'focus') {
+        nextSound = 'sounds/focus.mp3';
+      } else if (currentPhase == 'revision' || currentPhase == 'longRevision') {
+        nextSound = 'sounds/revision.mp3';
+      } else if (currentPhase == 'break' || currentPhase == 'longBreak') {
+        nextSound = 'sounds/break.mp3';
+      }
+
+      if (nextSound.isNotEmpty) {
+        await _audioPlayer.play(AssetSource(nextSound));
+      }
+    } catch (e) {
+      print("Audio playback error: $e");
+    }
+  }
+
+  // --- NEW: Smart Auto-Flow Logic ---
+  void _handlePhaseCompletion() {
+    stopTimer(); // Ensure the current tick stops completely
+
+    bool shouldAutoStartNext = false;
+
+    setState(() {
+      if (currentPhase == 'focus') {
+        currentPhase = (loopCount == 4) ? 'longRevision' : 'revision';
+        shouldAutoStartNext = true; // Auto-start the revision!
+      } else if (currentPhase == 'revision') {
+        currentPhase = 'break';
+        shouldAutoStartNext = true; // Auto-start the break!
+      } else if (currentPhase == 'longRevision') {
+        currentPhase = 'longBreak';
+        shouldAutoStartNext = true; // Auto-start the long break!
+      } else if (currentPhase == 'break' || currentPhase == 'longBreak') {
+        currentPhase = 'focus';
+        loopCount = (loopCount == 4) ? 1 : loopCount + 1;
+        // Auto-start is FALSE here. It waits for the user to manually click Start for the new loop.
+        shouldAutoStartNext = false;
+      }
+      timeLeft = getPhaseDetails(currentPhase)['duration'] as int;
+    });
+
+    // If it's still inside the loop, automatically trigger the next timer!
+    if (shouldAutoStartNext) {
+      startTimer();
+    }
+  }
+
   // --- Timer Operations ---
   void startTimer() {
     if (_timer != null) _timer!.cancel();
+
+    final maxDuration = getPhaseDetails(currentPhase)['duration'] as int;
+    if (timeLeft == maxDuration) {
+      _playPhaseSounds();
+    }
+
     setState(() => isActive = true);
 
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -103,7 +163,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           timeLeft--;
         } else {
           timer.cancel();
-          skipToNext();
+          // Replace skipToNext() with our smart completion logic
+          _handlePhaseCompletion();
         }
       });
     });
@@ -111,6 +172,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void stopTimer() {
     _timer?.cancel();
+    _audioPlayer.stop();
     setState(() => isActive = false);
   }
 
@@ -162,18 +224,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // --- UI Formatters ---
   String formatTime(int totalSeconds) {
-    int h = totalSeconds ~/ 3600;         // Calculates the whole hours
-    int m = (totalSeconds % 3600) ~/ 60;  // Calculates the remaining minutes
-    int s = totalSeconds % 60;            // Calculates the remaining seconds
+    int h = totalSeconds ~/ 3600;
+    int m = (totalSeconds % 3600) ~/ 60;
+    int s = totalSeconds % 60;
 
     if (h > 0) {
-      // If it's an hour or more, return H:MM:SS format
-      // padLeft ensures that 1 hour and 5 minutes looks like 1:05:00 instead of 1:5:00
       return "$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}";
     } else {
-      // If it's under an hour, return standard M:SS format
       return "${m.toString()}:${s.toString().padLeft(2, '0')}";
     }
   }
@@ -181,10 +239,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _audioPlayer.dispose();
     super.dispose();
   }
 
-  // --- Logout Dialog ---
   void _showLogoutDialog(BuildContext context) {
     showDialog(
       context: context,
@@ -222,14 +280,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // --- Settings Dialog Trigger ---
-  // --- Settings Dialog Trigger ---
   void _openSettings() async {
-    // Pause the timer if they open settings
     bool wasActive = isActive;
     if (isActive) stopTimer();
 
-    // Wait for the popup to return new values
     final newSettings = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => SettingsDialogPopup(
@@ -242,7 +296,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
 
-    // If they hit save, update the state AND Firestore!
     if (newSettings != null) {
       setState(() {
         focusTime = newSettings['focus'];
@@ -252,16 +305,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         longBreakTime = newSettings['longBreak'];
         autoAdjustment = newSettings['autoAdjustment'];
 
-        // Reset current time to reflect new settings
         timeLeft = getPhaseDetails(currentPhase)['duration'] as int;
       });
 
-      // --- NEW: Save the updated settings to Firestore ---
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
         try {
           await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
-            // We multiply by 60 because Firestore stores your times in seconds!
             'settings': {
               'focus': focusTime * 60,
               'revision': revisionTime * 60,
@@ -273,7 +323,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           });
         } catch (e) {
           print("Error saving settings to Firestore: $e");
-          // If it fails, show a quick error popup
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Failed to save settings to the cloud.')),
@@ -281,9 +330,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
         }
       }
-
     } else {
-      // If they cancelled, just resume timer if it was running
       if (wasActive) startTimer();
     }
   }
@@ -308,7 +355,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppColors.appBar,
         elevation: 0,
         title: const Text(
             'Promodoor',
@@ -317,7 +364,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.settings, color: Colors.white),
-            onPressed: _openSettings, // <-- Trigger Settings here
+            onPressed: _openSettings,
           ),
           IconButton(
             icon: const Icon(Icons.person, color: Colors.white),
@@ -339,7 +386,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 IconButton(icon: const Icon(Icons.arrow_back_ios, color: Colors.white70), iconSize: 28, onPressed: skipToPrevious),
                 const SizedBox(width: 8),
-                // Circular Timer
                 CircularPercentIndicator(
                   radius: 130.0,
                   reverse: true,
@@ -350,14 +396,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   backgroundColor: (phaseData['color'] as Color).withOpacity(0.2),
                   center: Text(
                     formatTime(timeLeft),
-                    style: TextStyle( // <-- Removed 'const' from here
+                    style: TextStyle(
                         color: Colors.white,
-
-                        // NEW: Dynamically shrink the text to size 42 if over an hour!
                         fontSize: timeLeft >= 3600 ? 48 : 56,
-
                         fontWeight: FontWeight.w400,
-                        fontFeatures: const [FontFeature.tabularFigures()] // <-- Added 'const' here
+                        fontFeatures: const [FontFeature.tabularFigures()]
                     ),
                   ),
                 ),
@@ -389,11 +432,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildControlButton(String text, VoidCallback? onPressed) {
+    final bool isDisabled = onPressed == null;
+
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
-        side: const BorderSide(color: Colors.white, width: 1.5),
+        disabledForegroundColor: Colors.white30,
+        side: BorderSide(
+            color: isDisabled ? Colors.white30 : Colors.white,
+            width: 1.5
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
@@ -401,4 +450,3 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 }
-

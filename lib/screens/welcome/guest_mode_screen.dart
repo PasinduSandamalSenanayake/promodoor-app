@@ -237,21 +237,24 @@ class _GuestModeScreenState extends State<GuestModeScreen> {
   }
 
   // Precise outlined button style for the controls
+  // Precise outlined button style for the controls
   Widget _buildControlButton(String text, VoidCallback? onPressed) {
+    // Check if the button is currently disabled
+    final bool isDisabled = onPressed == null;
+
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
-        side: const BorderSide(color: Colors.white, width: 1.5),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+        disabledForegroundColor: Colors.white30, // The gray text color when disabled
+        side: BorderSide(
+            color: isDisabled ? Colors.white30 : Colors.white, // The gray border when disabled
+            width: 1.5
         ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
-      ),
+      child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
     );
   }
 }

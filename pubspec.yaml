@@ -40,6 +40,7 @@ dependencies:
   firebase_auth: ^6.5.2
   google_sign_in: ^7.2.0
   cloud_firestore: ^6.5.0
+  flutter_launcher_icons: ^0.13.1
 
 dev_dependencies:
   flutter_test:
@@ -64,7 +65,14 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/images/google.png
+    - assets/images/
+    - assets/sounds/
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/images/logo.png" # <-- Points to the logo we added earlier!
+  min_sdk_android: 21 # Optional, but good for modern Android
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -96,3 +104,5 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+
